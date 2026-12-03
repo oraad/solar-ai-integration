@@ -8,6 +8,9 @@
   "codeowners": [
     "@oraad"
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "config_flow": true,
   "documentation": "https://oraad.github.io/solar-ai-integration/home-assistant-integration/",
   "integration_type": "service",

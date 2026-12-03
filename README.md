@@ -4,6 +4,7 @@ HACS custom integration for [Solar AI Optimizer](https://github.com/oraad/solar-
 
 **This repository is only the Home Assistant integration.** Install the Solar app (Docker container or HA Apps add-on) from [`oraad/solar-ai-optimizer`](https://github.com/oraad/solar-ai-optimizer).
 
+<!-- ha-marketplace:exclude-start -->
 ## Prerequisites
 
 - [Home Assistant](https://www.home-assistant.io/) Core **2026.7.0+**
@@ -23,6 +24,7 @@ Click the button below to add this repository to HACS (requires [My Home Assista
 2. Install **Solar AI Optimizer**, then restart Home Assistant.
 
 HACS installs from GitHub Releases using `solar_ai_optimizer.zip`.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configure
 

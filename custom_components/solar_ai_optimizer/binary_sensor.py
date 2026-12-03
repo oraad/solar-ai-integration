@@ -110,6 +110,10 @@ class SolarAiFailsafeBinarySensor(SolarAiEntity, BinarySensorEntity, RestoreEnti
         if last_state is not None and last_state.state == STATE_ON:
             self._latched = True
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Nothing depends on the entity_id; avoid a remove/re-add on rename."""
+
     @property
     def available(self) -> bool:
         """Always available — the latch is local HA state, not Solar-derived."""
