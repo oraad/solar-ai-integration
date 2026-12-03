@@ -29,7 +29,7 @@ def read_version_bytes(version_file: Path) -> bytes:
 
 
 def canonical_version_bytes(version: str) -> bytes:
-    return f"{version}\n".encode("utf-8")
+    return f"{version}\n".encode()
 
 
 def read_canonical_version(version_file: Path) -> str:

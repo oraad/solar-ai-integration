@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -17,7 +17,7 @@ def parse_pulse(value: object) -> datetime | None:
     if isinstance(value, datetime):
         if value.tzinfo is None:
             # Solar timestamps are always UTC; tag directly without conversion.
-            return value.replace(tzinfo=timezone.utc)
+            return value.replace(tzinfo=UTC)
         return value
     if isinstance(value, str):
         parsed = dt_util.parse_datetime(value)
@@ -25,7 +25,7 @@ def parse_pulse(value: object) -> datetime | None:
             return None
         if parsed.tzinfo is None:
             # Solar timestamps are always UTC; tag directly without conversion.
-            return parsed.replace(tzinfo=timezone.utc)
+            return parsed.replace(tzinfo=UTC)
         return parsed
     return None
 

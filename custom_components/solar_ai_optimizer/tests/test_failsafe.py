@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
-import pytest
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, State, SupportsResponse
 from homeassistant.helpers import issue_registry as ir
@@ -45,7 +44,7 @@ def test_parse_pulse_edges() -> None:
     assert parse_pulse("") is None
     assert parse_pulse(123) is None
     assert parse_pulse("not-a-date") is None
-    aware = datetime(2026, 7, 8, tzinfo=timezone.utc)
+    aware = datetime(2026, 7, 8, tzinfo=UTC)
     assert parse_pulse(aware) is aware
     naive = datetime(2026, 7, 8, 12, 0, 0)
     parsed = parse_pulse(naive)
@@ -59,11 +58,11 @@ def test_parse_pulse_naive_as_utc() -> None:
     naive = datetime(2026, 7, 8, 12, 0, 0)
     result = parse_pulse(naive)
     assert result is not None
-    assert result == datetime(2026, 7, 8, 12, 0, 0, tzinfo=timezone.utc)
+    assert result == datetime(2026, 7, 8, 12, 0, 0, tzinfo=UTC)
 
     result_str = parse_pulse("2026-07-08T12:00:00")
     assert result_str is not None
-    assert result_str == datetime(2026, 7, 8, 12, 0, 0, tzinfo=timezone.utc)
+    assert result_str == datetime(2026, 7, 8, 12, 0, 0, tzinfo=UTC)
 
 
 async def test_failsafe_incomplete_repair(
@@ -222,7 +221,7 @@ async def test_failsafe_applies_services(
         calls.append(call)
 
     # Use getattr so hassfest does not treat this file as registering domain services.
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register(
         "switch",
         "turn_on",
@@ -253,14 +252,14 @@ async def test_failsafe_applies_services(
     watchdog = data.failsafe
     assert isinstance(watchdog, SolarFailsafeWatchdog)
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 55}},
     }
 
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._latched = False
     watchdog._evaluate()
     await hass.async_block_till_done()
@@ -284,7 +283,7 @@ async def test_failsafe_applies_services(
     assert len(calls) == before
 
     # Healthy again clears latch.
-    fresh = datetime.now(timezone.utc).isoformat()
+    fresh = datetime.now(UTC).isoformat()
     data.coordinator.data = {
         **data.coordinator.data,
         "heartbeat_last_pulse": fresh,
@@ -314,7 +313,7 @@ async def test_failsafe_applies_when_activity_entities_disabled(
     async def _capture(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _capture, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _capture, supports_response=SupportsResponse.NONE)
 
@@ -350,12 +349,12 @@ async def test_failsafe_applies_when_activity_entities_disabled(
         hass.states.get("binary_sensor.solar_ai_optimizer_fail_safe_active") is None
     )
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._evaluate()
     await hass.async_block_till_done()
 
@@ -365,7 +364,7 @@ async def test_failsafe_applies_when_activity_entities_disabled(
     # Clearing must also survive disabled entities.
     data.coordinator.data = {
         **data.coordinator.data,
-        "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+        "heartbeat_last_pulse": datetime.now(UTC).isoformat(),
     }
     watchdog._evaluate()
     await hass.async_block_till_done()
@@ -379,7 +378,7 @@ async def test_failsafe_debounce_and_defaults(
     async def _boom(_call: ServiceCall) -> None:
         raise RuntimeError("nope")
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _boom, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _boom, supports_response=SupportsResponse.NONE)
 
@@ -401,7 +400,7 @@ async def test_failsafe_debounce_and_defaults(
     assert watchdog._debounce_seconds() == 120
 
     data = mock_config_entry.runtime_data
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
@@ -416,7 +415,7 @@ async def test_failsafe_debounce_and_defaults(
     assert watchdog._unhealthy_since is not None
     assert watchdog._latched is False
 
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=200)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=200)
     watchdog._evaluate()
     await hass.async_block_till_done()
     assert watchdog._latched is True
@@ -507,7 +506,7 @@ async def test_failsafe_cleared_creates_verify_issue(
     async def _capture(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _capture, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _capture, supports_response=SupportsResponse.NONE)
 
@@ -529,20 +528,20 @@ async def test_failsafe_cleared_creates_verify_issue(
     assert isinstance(watchdog, SolarFailsafeWatchdog)
 
     # Latch the watchdog.
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 50}},
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._latched = False
     watchdog._evaluate()
     await hass.async_block_till_done()
     assert watchdog._latched is True
 
     # Now recover.
-    fresh = datetime.now(timezone.utc).isoformat()
+    fresh = datetime.now(UTC).isoformat()
     data.coordinator.data = {**data.coordinator.data, "heartbeat_last_pulse": fresh}
     watchdog._evaluate()
     assert watchdog._latched is False
@@ -567,7 +566,7 @@ async def test_failsafe_clear_mid_apply_skips_activation(
     async def _set_value(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register(
         "number", "set_value", _set_value, supports_response=SupportsResponse.NONE
@@ -579,7 +578,7 @@ async def test_failsafe_clear_mid_apply_skips_activation(
         return_value={
             "install_id": "install-abc12345",
             "version": "0.6.11-beta.2",
-            "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+            "heartbeat_last_pulse": datetime.now(UTC).isoformat(),
             "heartbeat_configured": True,
         }
     )
@@ -602,13 +601,13 @@ async def test_failsafe_clear_mid_apply_skips_activation(
     assert isinstance(watchdog, SolarFailsafeWatchdog)
     assert watchdog._latched is False
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 55}},
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._latched = False
     watchdog._evaluate()
     await hass.async_block_till_done()
@@ -637,7 +636,7 @@ async def test_failsafe_evaluate_cancels_running_apply_task(
     async def _set_value(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register(
         "switch",
         "turn_on",
@@ -652,7 +651,7 @@ async def test_failsafe_evaluate_cancels_running_apply_task(
         return_value={
             "install_id": "install-abc12345",
             "version": "0.6.11-beta.2",
-            "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+            "heartbeat_last_pulse": datetime.now(UTC).isoformat(),
             "heartbeat_configured": True,
         }
     )
@@ -675,13 +674,13 @@ async def test_failsafe_evaluate_cancels_running_apply_task(
     assert isinstance(watchdog, SolarFailsafeWatchdog)
     assert watchdog._latched is False
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 55}},
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._evaluate()
     # Let the apply task start and block on the switch.turn_on call.
     await asyncio.sleep(0)
@@ -692,7 +691,7 @@ async def test_failsafe_evaluate_cancels_running_apply_task(
     assert not task.done()
 
     # Heartbeat recovers: evaluate() should cancel the in-flight apply task.
-    fresh_pulse = datetime.now(timezone.utc).isoformat()
+    fresh_pulse = datetime.now(UTC).isoformat()
     data.coordinator.data = {**data.coordinator.data, "heartbeat_last_pulse": fresh_pulse}
     watchdog._evaluate()
     assert watchdog._apply_task is None
@@ -718,7 +717,7 @@ async def test_failsafe_number_call_failure_skips_activation(
     async def _boom(_call: ServiceCall) -> None:
         raise RuntimeError("nope")
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _boom, supports_response=SupportsResponse.NONE)
 
@@ -726,7 +725,7 @@ async def test_failsafe_number_call_failure_skips_activation(
         return_value={
             "install_id": "install-abc12345",
             "version": "0.6.11-beta.2",
-            "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+            "heartbeat_last_pulse": datetime.now(UTC).isoformat(),
             "heartbeat_configured": True,
         }
     )
@@ -748,13 +747,13 @@ async def test_failsafe_number_call_failure_skips_activation(
     watchdog = data.failsafe
     assert isinstance(watchdog, SolarFailsafeWatchdog)
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 55}},
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._evaluate()
     await hass.async_block_till_done()
 
@@ -778,7 +777,7 @@ async def test_failsafe_clear_after_number_call_skips_activation(
         # but before the apply coroutine checks the latch again.
         watchdog._latched = False
 
-    _register = getattr(hass.services, "async_register")
+    _register = hass.services.async_register
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register(
         "number", "set_value", _set_value, supports_response=SupportsResponse.NONE
@@ -788,7 +787,7 @@ async def test_failsafe_clear_after_number_call_skips_activation(
         return_value={
             "install_id": "install-abc12345",
             "version": "0.6.11-beta.2",
-            "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+            "heartbeat_last_pulse": datetime.now(UTC).isoformat(),
             "heartbeat_configured": True,
         }
     )
@@ -810,13 +809,13 @@ async def test_failsafe_clear_after_number_call_skips_activation(
     watchdog = data.failsafe
     assert isinstance(watchdog, SolarFailsafeWatchdog)
 
-    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    stale_pulse = (datetime.now(UTC) - timedelta(seconds=120)).isoformat()
     data.coordinator.data = {
         **(data.coordinator.data or {}),
         "heartbeat_last_pulse": stale_pulse,
         "config": {"grid_charge": {"max_grid_charge_a": 55}},
     }
-    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._unhealthy_since = datetime.now(UTC) - timedelta(seconds=5)
     watchdog._evaluate()
     await hass.async_block_till_done()
 
@@ -835,7 +834,7 @@ async def test_failsafe_restore_latched_and_healthy_clears(
         [State("binary_sensor.solar_ai_optimizer_fail_safe_active", STATE_ON)],
     )
 
-    fresh_pulse = datetime.now(timezone.utc).isoformat()
+    fresh_pulse = datetime.now(UTC).isoformat()
     mock_client.get_health = AsyncMock(
         return_value={
             "install_id": "install-abc12345",

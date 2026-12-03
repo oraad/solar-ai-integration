@@ -47,7 +47,6 @@ def test_user_schema_pairing_only() -> None:
     from custom_components.solar_ai_optimizer.const import (
         CONF_DEBOUNCE_SECONDS,
         CONF_GRID_CHARGE_ENABLE,
-        CONF_MAX_GRID_CHARGE_CURRENT,
         CONF_STALE_SECONDS,
     )
 

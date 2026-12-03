@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -100,7 +100,7 @@ async def test_healthy_stale_and_bad_options(
     coordinator.data = {
         **(coordinator.data or {}),
         "heartbeat_last_pulse": (
-            datetime.now(timezone.utc) - timedelta(seconds=300)
+            datetime.now(UTC) - timedelta(seconds=300)
         ).isoformat(),
     }
     assert entity.is_on is False
