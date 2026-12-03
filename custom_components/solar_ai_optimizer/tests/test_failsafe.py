@@ -33,6 +33,8 @@ from custom_components.solar_ai_optimizer.repairs import (
     FailsafeClearedVerifyRepairFlow,
     FailsafeIncompleteRepairFlow,
     async_check_failsafe_repair,
+    async_create_amps_fallback_issue,
+    async_create_failsafe_cleared_issue,
     async_create_fix_flow,
 )
 
@@ -92,6 +94,68 @@ async def test_failsafe_incomplete_repair(
             DOMAIN, f"{ISSUE_FAILSAFE_INCOMPLETE}_{mock_config_entry.entry_id}"
         )
         is None
+    )
+
+
+async def test_repair_flows_via_real_flow_manager(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Core's repairs flow manager creates, runs and finishes our flows."""
+    from homeassistant.components.repairs.const import DATA_REPAIRS
+    from homeassistant.data_entry_flow import FlowResultType
+    from homeassistant.setup import async_setup_component
+
+    mock_config_entry.add_to_hass(hass)
+    assert await async_setup_component(hass, "repairs", {})
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    flow_mgr = hass.data[DATA_REPAIRS].flow_manager
+    entry_id = mock_config_entry.entry_id
+    issues = ir.async_get(hass)
+
+    async_check_failsafe_repair(hass, entry_id, switch_id="switch.g", number_id=None)
+    async_create_failsafe_cleared_issue(hass, entry_id)
+    async_create_amps_fallback_issue(hass, entry_id)
+
+    for prefix, flow_class in (
+        (ISSUE_FAILSAFE_INCOMPLETE, FailsafeIncompleteRepairFlow),
+        (ISSUE_FAILSAFE_CLEARED_VERIFY, FailsafeClearedVerifyRepairFlow),
+        (ISSUE_FAILSAFE_AMPS_FALLBACK, FailsafeAmpsFallbackRepairFlow),
+    ):
+        issue_id = f"{prefix}_{entry_id}"
+        issue = issues.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None
+        assert issue.data == {"entry_id": entry_id}
+        result = await flow_mgr.async_init(DOMAIN, context={"issue_id": issue_id})
+        assert result["type"] == FlowResultType.FORM
+        assert result["step_id"] == "confirm"
+        flow = flow_mgr._progress[result["flow_id"]]
+        assert isinstance(flow, flow_class)
+        assert flow.entry_id == entry_id
+        result = await flow_mgr.async_configure(result["flow_id"], {})
+        assert result["type"] == FlowResultType.CREATE_ENTRY
+        assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_issues_bound_to_config_entry(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Issues link to the config entry; a missing entry does not raise."""
+    mock_config_entry.add_to_hass(hass)
+    entry_id = mock_config_entry.entry_id
+    async_create_amps_fallback_issue(hass, entry_id)
+    issue = ir.async_get(hass).async_get_issue(
+        DOMAIN, f"{ISSUE_FAILSAFE_AMPS_FALLBACK}_{entry_id}"
+    )
+    assert issue is not None
+    assert getattr(issue, "config_entry_id", entry_id) == entry_id
+
+    async_create_amps_fallback_issue(hass, "missing-entry")
+    assert (
+        ir.async_get(hass).async_get_issue(
+            DOMAIN, f"{ISSUE_FAILSAFE_AMPS_FALLBACK}_missing-entry"
+        )
+        is not None
     )
 
 
