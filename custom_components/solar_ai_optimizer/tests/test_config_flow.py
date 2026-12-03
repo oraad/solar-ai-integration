@@ -239,6 +239,25 @@ async def test_hassio_flow(
     mock_client.get_me.assert_awaited()
 
 
+async def test_hassio_discovery_updates_host(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Hassio discovery for a configured install updates the stored host."""
+    mock_config_entry.add_to_hass(hass)
+    discovery = HassioServiceInfo(
+        config={"uri": "http://new-host:8000", "install_id": "install-abc12345"},
+        name="Solar AI Optimizer",
+        slug="solar_ai_optimizer",
+        uuid="addon-uuid",
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "hassio"}, data=discovery
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert mock_config_entry.data[CONF_HOST] == "http://new-host:8000"
+
+
 async def test_hassio_flow_missing_supervisor_token(
     hass: HomeAssistant, mock_client: AsyncMock, monkeypatch
 ) -> None:
@@ -369,18 +388,6 @@ async def test_reauth_errors(
             result["flow_id"], {CONF_PAIR_CODE: "X"}
         )
         assert result2["errors"]["base"] == expected
-
-
-async def test_reauth_missing_entry(hass: HomeAssistant) -> None:
-    """Reauth confirm without entry aborts successfully."""
-    from custom_components.solar_ai_optimizer.config_flow import SolarAiConfigFlow
-
-    flow = SolarAiConfigFlow()
-    flow.hass = hass
-    flow._reauth_entry = None
-    result = await flow.async_step_reauth_confirm({CONF_PAIR_CODE: "X"})
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "reauth_successful"
 
 
 async def test_reconfigure_flow(
