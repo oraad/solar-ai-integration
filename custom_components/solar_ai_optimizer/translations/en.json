@@ -109,6 +109,21 @@
   "exceptions": {
     "update_failed": {
       "message": "Unable to install Solar AI Optimizer update: {error}"
+    },
+    "supervisor_token_unavailable": {
+      "message": "SUPERVISOR_TOKEN is not available; will retry when the supervisor token becomes accessible"
+    },
+    "missing_access_token": {
+      "message": "Missing Solar AI Optimizer access token"
+    },
+    "supervisor_token_not_ready": {
+      "message": "Supervisor token not yet accepted by Solar"
+    },
+    "authentication_failed": {
+      "message": "Authentication failed"
+    },
+    "communication_error": {
+      "message": "Error communicating with Solar API: {error}"
     }
   },
   "issues": {

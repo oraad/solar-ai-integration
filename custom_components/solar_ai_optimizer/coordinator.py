@@ -10,6 +10,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # HA releases before 2026.12
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+
 from .api import SolarAiClient
 from .const import (
     AUTH_MODE_SUPERVISOR,
@@ -63,15 +68,24 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     # it isn't ready yet (e.g. add-on still starting), not a stale
                     # pairing — retry instead of forcing reauth.
                     raise ConfigEntryNotReady(
-                        "Supervisor token not yet accepted by Solar"
+                        translation_domain=DOMAIN,
+                        translation_key="supervisor_token_not_ready",
                     ) from err
-                raise ConfigEntryAuthFailed("Authentication failed") from err
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="authentication_failed",
+                ) from err
             raise UpdateFailed(
-                f"Error communicating with Solar API: {self._format_error(err)}"
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={"error": self._format_error(err)},
             ) from err
-        except ClientError as err:
-            raise UpdateFailed(
-                f"Error communicating with Solar API: {self._format_error(err)}"
+        except (ClientError, TimeoutError) as err:
+            # Connection-level failure: Solar is unreachable (logged at info).
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={"error": self._format_error(err)},
             ) from err
 
         update: UpdateData | None = None
@@ -90,7 +104,7 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     err.status,
                     self._format_error(err),
                 )
-        except ClientError as err:
+        except (ClientError, TimeoutError) as err:
             _LOGGER.warning("Update info fetch failed: %s", self._format_error(err))
 
         try:
@@ -102,7 +116,7 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 err.status,
                 self._format_error(err),
             )
-        except ClientError as err:
+        except (ClientError, TimeoutError) as err:
             _LOGGER.debug("Config fetch failed: %s", self._format_error(err))
 
         update = update or UpdateData()

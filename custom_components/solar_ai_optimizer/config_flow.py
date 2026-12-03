@@ -138,7 +138,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
 
                 try:
                     health = await client.get_health()
-                except ClientError:
+                except (ClientError, TimeoutError):
                     errors["base"] = "cannot_connect"
                 except Exception:  # noqa: BLE001
                     _LOGGER.exception("Unexpected error probing Solar health")
@@ -160,7 +160,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                             errors["base"] = "invalid_auth"
                         else:
                             errors["base"] = "cannot_connect"
-                    except ClientError:
+                    except (ClientError, TimeoutError):
                         errors["base"] = "cannot_connect"
 
                     if not errors and token:
@@ -177,7 +177,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                                 errors["base"] = "invalid_auth"
                             else:
                                 errors["base"] = "cannot_connect"
-                        except ClientError:
+                        except (ClientError, TimeoutError):
                             errors["base"] = "cannot_connect"
                         except Exception:  # noqa: BLE001
                             _LOGGER.exception("Unexpected error validating pair token")
@@ -267,7 +267,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                         errors["base"] = "invalid_auth"
                     else:
                         errors["base"] = "cannot_connect"
-                except ClientError:
+                except (ClientError, TimeoutError):
                     errors["base"] = "cannot_connect"
                 except Exception:  # noqa: BLE001
                     _LOGGER.exception("Unexpected error during hassio confirm")
@@ -344,7 +344,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             try:
                 health = await client.get_health()
-            except ClientError:
+            except (ClientError, TimeoutError):
                 errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Unexpected error during reconfigure")
@@ -427,7 +427,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "invalid_auth"
                 else:
                     errors["base"] = "cannot_connect"
-            except ClientError:
+            except (ClientError, TimeoutError):
                 errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Unexpected reauth error")

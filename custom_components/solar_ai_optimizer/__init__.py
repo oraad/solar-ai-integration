@@ -15,6 +15,7 @@ from .const import (
     AUTH_MODE_SUPERVISOR,
     CONF_HOST,
     CONF_VERIFY_SSL,
+    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import SolarAiCoordinator
@@ -42,9 +43,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SolarAiConfigEntry) -> b
     if not access_token:
         if auth_mode == AUTH_MODE_SUPERVISOR:
             raise ConfigEntryNotReady(
-                "SUPERVISOR_TOKEN is not available; will retry when the supervisor token becomes accessible"
+                translation_domain=DOMAIN,
+                translation_key="supervisor_token_unavailable",
             )
-        raise ConfigEntryAuthFailed("Missing Solar AI Optimizer access token")
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="missing_access_token"
+        )
 
     session = async_get_clientsession(hass)
     client = SolarAiClient(

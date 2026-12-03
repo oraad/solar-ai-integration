@@ -102,6 +102,29 @@ async def test_coordinator_update_failed(
         await coordinator._async_update_data()
 
 
+async def test_coordinator_unreachable_vs_http_error(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Connection-level errors are 'unreachable'; HTTP 5xx stays plain UpdateFailed."""
+    from custom_components.solar_ai_optimizer.coordinator import (
+        UpdateFailedUnreachable,
+    )
+
+    mock_config_entry.add_to_hass(hass)
+    coordinator = SolarAiCoordinator(
+        hass, config_entry=mock_config_entry, client=mock_client
+    )
+    for err in (ClientError("boom"), TimeoutError()):
+        mock_client.get_health = AsyncMock(side_effect=err)
+        with pytest.raises(UpdateFailedUnreachable):
+            await coordinator._async_update_data()
+
+    mock_client.get_health = AsyncMock(side_effect=_http_error(500))
+    with pytest.raises(UpdateFailed) as exc_info:
+        await coordinator._async_update_data()
+    assert type(exc_info.value) is UpdateFailed
+
+
 async def test_coordinator_update_401_returns_partial_data(
     hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
 ) -> None:
