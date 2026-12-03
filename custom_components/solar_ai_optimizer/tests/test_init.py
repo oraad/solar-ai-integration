@@ -33,7 +33,14 @@ async def test_diagnostics_redacts_token(
     await hass.async_block_till_done()
     diag = await async_get_config_entry_diagnostics(hass, mock_config_entry)
     assert diag["entry"]["data"]["access_token"] == "**REDACTED**"
-    assert diag["entry"]["unique_id"] == "install-abc12345"
+    assert diag["entry"]["unique_id"] == "**REDACTED**"
+    assert diag["entry"]["data"]["host"] == "**REDACTED**"
+    assert diag["entry"]["data"]["install_id"] == "**REDACTED**"
+    assert diag["coordinator"]["data"]["install_id"] == "**REDACTED**"
+    assert diag["coordinator"]["data"]["health"]["install_id"] == "**REDACTED**"
+    assert diag["coordinator"]["data"]["update"]["release_url"] == "**REDACTED**"
+    assert "install-abc12345" not in str(diag)
+    assert "192.168.1.10" not in str(diag)
     assert diag["entry"]["auth_mode"] == "token"
     assert diag["failsafe"]["max_grid_charge_amps"] == 40.0
     assert DOMAIN

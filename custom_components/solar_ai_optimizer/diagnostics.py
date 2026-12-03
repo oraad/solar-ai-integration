@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import SolarAiConfigEntry
@@ -14,13 +14,24 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_DEBOUNCE_SECONDS,
     CONF_GRID_CHARGE_ENABLE,
+    CONF_HOST,
+    CONF_INSTALL_ID,
     CONF_MAX_GRID_CHARGE_CURRENT,
+    CONF_PAIR_CODE,
     CONF_STALE_SECONDS,
     DEFAULT_MAX_GRID_CHARGE_A,
 )
 from .helpers import max_grid_charge_amps
 
-TO_REDACT = {CONF_ACCESS_TOKEN, CONF_CLIENT_ID}
+TO_REDACT = {
+    CONF_ACCESS_TOKEN,
+    CONF_CLIENT_ID,
+    CONF_HOST,
+    CONF_INSTALL_ID,
+    CONF_PAIR_CODE,
+    "release_url",
+    "apply_instructions",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -45,7 +56,7 @@ async def async_get_config_entry_diagnostics(
     return {
         "entry": {
             "title": entry.title,
-            "unique_id": entry.unique_id,
+            "unique_id": REDACTED if entry.unique_id else None,
             "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": dict(options),
             "auth_mode": auth_mode,
@@ -61,6 +72,6 @@ async def async_get_config_entry_diagnostics(
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
-            "data": coordinator.data,
+            "data": async_redact_data(dict(coordinator.data or {}), TO_REDACT),
         },
     }
