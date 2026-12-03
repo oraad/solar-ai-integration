@@ -5,11 +5,11 @@
     "hassio",
     "logbook"
   ],
-  "codeowners": [
-    "@oraad"
-  ],
   "categories": [
     "energy.solar_batteries"
+  ],
+  "codeowners": [
+    "@oraad"
   ],
   "config_flow": true,
   "documentation": "https://oraad.github.io/solar-ai-integration/home-assistant-integration/",
