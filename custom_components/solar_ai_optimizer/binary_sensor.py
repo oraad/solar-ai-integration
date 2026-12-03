@@ -31,7 +31,6 @@ FAILSAFE_ACTIVE_SENSOR = BinarySensorEntityDescription(
     key="failsafe_active",
     translation_key="failsafe_active",
     entity_category=EntityCategory.DIAGNOSTIC,
-    icon="mdi:shield-alert",
 )
 
 
@@ -127,4 +126,6 @@ class SolarAiFailsafeBinarySensor(SolarAiEntity, BinarySensorEntity, RestoreEnti
         if self._latched == latched:
             return
         self._latched = latched
-        self.async_write_ha_state()
+        # A disabled entity is never added, so it has no hass to write state to.
+        if self.hass is not None:
+            self.async_write_ha_state()

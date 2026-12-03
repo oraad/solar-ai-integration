@@ -239,6 +239,75 @@ async def test_failsafe_applies_services(
     assert event_state.attributes.get("event_type") == EVENT_FAILSAFE_CLEARED
 
 
+async def test_failsafe_applies_when_activity_entities_disabled(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Disabled failsafe sensor / event entity must not block the fail-safe."""
+    from homeassistant.helpers import entity_registry as er
+
+    calls: list[ServiceCall] = []
+
+    async def _capture(call: ServiceCall) -> None:
+        calls.append(call)
+
+    _register = getattr(hass.services, "async_register")
+    _register("switch", "turn_on", _capture, supports_response=SupportsResponse.NONE)
+    _register("number", "set_value", _capture, supports_response=SupportsResponse.NONE)
+
+    mock_config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for platform_domain, suffix in (
+        ("binary_sensor", "failsafe_active"),
+        ("event", "integration_activity"),
+    ):
+        registry.async_get_or_create(
+            platform_domain,
+            DOMAIN,
+            f"{mock_config_entry.unique_id}_{suffix}",
+            config_entry=mock_config_entry,
+            disabled_by=er.RegistryEntryDisabler.USER,
+        )
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_GRID_CHARGE_ENABLE: "switch.grid_charge",
+            CONF_MAX_GRID_CHARGE_CURRENT: "number.grid_charge_a",
+            "stale_seconds": 30,
+            "debounce_seconds": 0,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    data = mock_config_entry.runtime_data
+    watchdog = data.failsafe
+    assert isinstance(watchdog, SolarFailsafeWatchdog)
+    assert (
+        hass.states.get("binary_sensor.solar_ai_optimizer_fail_safe_active") is None
+    )
+
+    stale_pulse = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    data.coordinator.data = {
+        **(data.coordinator.data or {}),
+        "heartbeat_last_pulse": stale_pulse,
+    }
+    watchdog._unhealthy_since = datetime.now(timezone.utc) - timedelta(seconds=5)
+    watchdog._evaluate()
+    await hass.async_block_till_done()
+
+    assert watchdog.is_latched
+    assert [c.domain for c in calls] == ["switch", "number"]
+
+    # Clearing must also survive disabled entities.
+    data.coordinator.data = {
+        **data.coordinator.data,
+        "heartbeat_last_pulse": datetime.now(timezone.utc).isoformat(),
+    }
+    watchdog._evaluate()
+    await hass.async_block_till_done()
+    assert watchdog.is_latched is False
+
+
 async def test_failsafe_debounce_and_defaults(
     hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
 ) -> None:

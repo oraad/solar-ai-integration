@@ -19,7 +19,10 @@
         "default": "mdi:lan-check"
       },
       "failsafe_active": {
-        "default": "mdi:shield-alert"
+        "default": "mdi:shield-check",
+        "state": {
+          "on": "mdi:shield-alert"
+        }
       }
     },
     "event": {

@@ -29,6 +29,7 @@ class SolarAiActivityBridge:
     def async_set_failsafe_active(self, active: bool) -> None:
         """Update the fail-safe active binary sensor."""
         if self.failsafe_sensor is not None:
+            # Entity may be disabled (never added): the setter handles that.
             self.failsafe_sensor.async_set_latched(active)
 
     @callback
@@ -41,11 +42,10 @@ class SolarAiActivityBridge:
             "grid_charge_switch": switch_id,
             "max_current_number": number_id,
         }
-        if self.event_entity is not None:
+        entity_id = None
+        if self.event_entity is not None and self.event_entity.hass is not None:
             self.event_entity.async_trigger_failsafe_activated(attrs)
-        entity_id = (
-            self.event_entity.entity_id if self.event_entity is not None else None
-        )
+            entity_id = self.event_entity.entity_id
         logbook.async_log_entry(
             self.hass,
             name=LOGBOOK_NAME,
@@ -59,12 +59,11 @@ class SolarAiActivityBridge:
     @callback
     def async_failsafe_cleared(self) -> None:
         """Record fail-safe latch cleared."""
-        if self.event_entity is not None:
+        entity_id = None
+        if self.event_entity is not None and self.event_entity.hass is not None:
             self.event_entity.async_trigger_failsafe_cleared()
+            entity_id = self.event_entity.entity_id
         self.async_set_failsafe_active(False)
-        entity_id = (
-            self.event_entity.entity_id if self.event_entity is not None else None
-        )
         logbook.async_log_entry(
             self.hass,
             name=LOGBOOK_NAME,

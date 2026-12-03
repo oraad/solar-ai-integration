@@ -189,8 +189,12 @@ class SolarFailsafeWatchdog:
             return
 
         self._latched = True
-        self._activity.async_set_failsafe_active(True)
+        # Schedule the safety action first; reporting must never block it.
         self._apply_task = self.hass.async_create_task(self._async_apply_failsafe())
+        try:
+            self._activity.async_set_failsafe_active(True)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Could not update fail-safe sensor", exc_info=True)
 
     async def _async_apply_failsafe(self) -> None:
         switch_id = _option(self.entry, CONF_GRID_CHARGE_ENABLE)
