@@ -1,0 +1,6 @@
+# CI test/typing tooling, installed by .github/workflows/validate-ha.yml.
+# pytest, pytest-asyncio and pytest-cov come pinned from PHCC; do not add them.
+# PHCC pins homeassistant, which must match the floor in hacs.json (CI asserts
+# it), so Dependabot ignores it; bump manually.
+mypy==2.4.1
+pytest-homeassistant-custom-component==0.13.345
