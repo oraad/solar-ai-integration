@@ -208,3 +208,34 @@ async def test_coordinator_faster_poll_during_update(
     assert data["pull_percent"] == 55
     assert coordinator.update_interval == UPDATE_POLL_INTERVAL
     assert isinstance(coordinator.update_interval, timedelta)
+
+
+async def test_coordinator_config_failure_warns_once(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Config fetch failure logs a warning once per outage, then recovers."""
+    mock_config_entry.add_to_hass(hass)
+    coordinator = SolarAiCoordinator(
+        hass, config_entry=mock_config_entry, client=mock_client
+    )
+    mock_client.get_config = AsyncMock(side_effect=ClientError("x"))
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    warnings = [
+        r for r in caplog.records if "config fetch failed" in r.getMessage()
+        and r.levelname == "WARNING"
+    ]
+    assert len(warnings) == 1
+
+    mock_client.get_config = AsyncMock(return_value={})
+    await coordinator._async_update_data()
+    mock_client.get_config = AsyncMock(side_effect=ClientError("x"))
+    await coordinator._async_update_data()
+    warnings = [
+        r for r in caplog.records if "config fetch failed" in r.getMessage()
+        and r.levelname == "WARNING"
+    ]
+    assert len(warnings) == 2

@@ -49,6 +49,18 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         self.client = client
         self._update_in_progress = False
+        self._config_fetch_warned = False
+
+    def _log_config_failure(self, reason: str) -> None:
+        """Warn once per outage; the fail-safe falls back to a default current."""
+        level = logging.DEBUG if self._config_fetch_warned else logging.WARNING
+        self._config_fetch_warned = True
+        _LOGGER.log(
+            level,
+            "Solar config fetch failed (%s); fail-safe will use the default "
+            "max grid-charge current if Solar config stays unavailable",
+            reason,
+        )
 
     @staticmethod
     def _format_error(err: BaseException) -> str:
@@ -111,13 +123,11 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
             config = await self.client.get_config()
         except ClientResponseError as err:
             # Config is best-effort for fail-safe amp defaults; update auth is authoritative.
-            _LOGGER.debug(
-                "Config fetch failed (status %s): %s",
-                err.status,
-                self._format_error(err),
-            )
+            self._log_config_failure(self._format_error(err))
         except (ClientError, TimeoutError) as err:
-            _LOGGER.debug("Config fetch failed: %s", self._format_error(err))
+            self._log_config_failure(self._format_error(err))
+        else:
+            self._config_fetch_warned = False
 
         update = update or UpdateData()
         update_in_progress = bool(update.get("update_in_progress"))
