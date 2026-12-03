@@ -57,7 +57,7 @@ class SolarAiUpdateEntity(SolarAiEntity, UpdateEntity):
                 | UpdateEntityFeature.RELEASE_NOTES
                 | UpdateEntityFeature.SPECIFIC_VERSION
             )
-        return UpdateEntityFeature.RELEASE_NOTES | UpdateEntityFeature.PROGRESS
+        return UpdateEntityFeature.RELEASE_NOTES
 
     @property
     def installed_version(self) -> str | None:
@@ -74,6 +74,13 @@ class SolarAiUpdateEntity(SolarAiEntity, UpdateEntity):
         if not self.coordinator.data:
             return None
         return self.coordinator.data.get("latest_version")
+
+    @property
+    def has_update(self) -> bool:
+        """Use Solar's own verdict (ignored by HA versions without this hook)."""
+        if not self.coordinator.data:
+            return False
+        return bool(self.coordinator.data.get("update_available"))
 
     @property
     def release_url(self) -> str | None:

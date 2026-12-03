@@ -207,6 +207,7 @@ async def test_update_entity_addon_and_errors(
     assert entity.release_url is None
     assert entity.in_progress is None
     assert entity.update_percentage is None
+    assert entity.has_update is False
     assert await entity.async_release_notes() is None
 
     coordinator.data = {
@@ -222,6 +223,7 @@ async def test_update_entity_addon_and_errors(
     }
     entity = SolarAiUpdateEntity(coordinator)
     entity.hass = hass
+    assert entity.has_update is True
     mock_client.apply_update = AsyncMock(
         side_effect=ClientResponseError(
             request_info=None,  # type: ignore[arg-type]
