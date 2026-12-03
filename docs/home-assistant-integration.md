@@ -33,7 +33,11 @@ The integration talks to Solar over HTTP; pair it with an app release **at or ab
 | Proxmox / container | Yes | Yes when Solar reports `can_apply` |
 | Supervisor add-on | Yes | Read-only — update via **Settings → Apps** |
 
-## Install (HACS)
+## Install (Marketplace)
+
+On Home Assistant **2026.11+**, open **Settings → Marketplace**, add `oraad/solar-ai-integration` as category **Integration** if it is not listed, install **Solar AI Optimizer**, and restart if asked. Direct link: [open in the Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=oraad&repository=solar-ai-integration&category=integration). From 2026.11 Home Assistant blocks the old HACS custom integration, so use the Marketplace there.
+
+## Install (HACS, Home Assistant older than 2026.11)
 
 Click to add this repository to HACS (requires [My Home Assistant](https://my.home-assistant.io/) configured in your browser):
 
