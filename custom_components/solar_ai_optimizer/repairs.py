@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
-
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import issue_registry as ir
 
 from .const import (
@@ -18,9 +17,41 @@ from .const import (
     DOMAIN,
 )
 
+if TYPE_CHECKING:
+    from homeassistant.components.repairs import RepairsFlowResult
+else:
+    try:
+        from homeassistant.components.repairs import RepairsFlowResult
+    except ImportError:  # HA releases before RepairsFlowResult existed
+        from homeassistant.data_entry_flow import FlowResult as RepairsFlowResult
+
+# config_entry_id support in the issue registry is newer than our HA floor.
+_ISSUE_SUPPORTS_ENTRY = (
+    "config_entry_id" in inspect.signature(ir.async_create_issue).parameters
+)
+
 ISSUE_FAILSAFE_INCOMPLETE = "failsafe_incomplete"
 ISSUE_FAILSAFE_CLEARED_VERIFY = "failsafe_cleared_verify"
 ISSUE_FAILSAFE_AMPS_FALLBACK = "failsafe_amps_fallback"
+
+
+def _create_issue(
+    hass: HomeAssistant, entry_id: str, issue_id: str, translation_key: str
+) -> None:
+    """Create a fixable warning issue, bound to the config entry when supported."""
+    kwargs: dict[str, Any] = {}
+    if _ISSUE_SUPPORTS_ENTRY and hass.config_entries.async_get_entry(entry_id):
+        kwargs["config_entry_id"] = entry_id
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=translation_key,
+        data={"entry_id": entry_id},
+        **kwargs,
+    )
 
 
 def async_check_failsafe_repair(
@@ -34,15 +65,7 @@ def async_check_failsafe_repair(
     issue_id = f"{ISSUE_FAILSAFE_INCOMPLETE}_{entry_id}"
     incomplete = bool(switch_id) ^ bool(number_id)
     if incomplete:
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=True,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=ISSUE_FAILSAFE_INCOMPLETE,
-            data={"entry_id": entry_id},
-        )
+        _create_issue(hass, entry_id, issue_id, ISSUE_FAILSAFE_INCOMPLETE)
     else:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
@@ -53,15 +76,7 @@ def async_create_failsafe_cleared_issue(hass: HomeAssistant, entry_id: str) -> N
     Persists until the user dismisses it via ConfirmRepairFlow, reminding them
     to verify inverter settings before Solar reclaims control.
     """
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        f"{ISSUE_FAILSAFE_CLEARED_VERIFY}_{entry_id}",
-        is_fixable=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_FAILSAFE_CLEARED_VERIFY,
-        data={"entry_id": entry_id},
-    )
+    _create_issue(hass, entry_id, f"{ISSUE_FAILSAFE_CLEARED_VERIFY}_{entry_id}", ISSUE_FAILSAFE_CLEARED_VERIFY)
 
 
 def async_create_amps_fallback_issue(hass: HomeAssistant, entry_id: str) -> None:
@@ -69,15 +84,7 @@ def async_create_amps_fallback_issue(hass: HomeAssistant, entry_id: str) -> None
 
     Indicates that Solar config was unavailable when the fail-safe fired.
     """
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        f"{ISSUE_FAILSAFE_AMPS_FALLBACK}_{entry_id}",
-        is_fixable=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=ISSUE_FAILSAFE_AMPS_FALLBACK,
-        data={"entry_id": entry_id},
-    )
+    _create_issue(hass, entry_id, f"{ISSUE_FAILSAFE_AMPS_FALLBACK}_{entry_id}", ISSUE_FAILSAFE_AMPS_FALLBACK)
 
 
 def async_clear_amps_fallback_issue(hass: HomeAssistant, entry_id: str) -> None:
@@ -85,49 +92,61 @@ def async_clear_amps_fallback_issue(hass: HomeAssistant, entry_id: str) -> None:
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FAILSAFE_AMPS_FALLBACK}_{entry_id}")
 
 
-class FailsafeIncompleteRepairFlow(RepairsFlow):
+class _SolarRepairsFlow(RepairsFlow):
+    """Base repair flow that remembers the owning config entry id."""
+
+    entry_id: str | None = None
+
+
+class FailsafeIncompleteRepairFlow(_SolarRepairsFlow):
     """Guide the user to set both fail-safe entities via Configure."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        return await self.async_step_confirm(user_input)
+    ) -> RepairsFlowResult:
+        # Core passes the issue id as user_input here; it is not a confirmation.
+        _ = user_input
+        return await self.async_step_confirm()
 
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> RepairsFlowResult:
         if user_input is not None:
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
 
 
-class FailsafeClearedVerifyRepairFlow(RepairsFlow):
+class FailsafeClearedVerifyRepairFlow(_SolarRepairsFlow):
     """Ask the user to verify inverter settings after fail-safe cleared."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        return await self.async_step_confirm(user_input)
+    ) -> RepairsFlowResult:
+        # Core passes the issue id as user_input here; it is not a confirmation.
+        _ = user_input
+        return await self.async_step_confirm()
 
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> RepairsFlowResult:
         if user_input is not None:
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
 
 
-class FailsafeAmpsFallbackRepairFlow(RepairsFlow):
+class FailsafeAmpsFallbackRepairFlow(_SolarRepairsFlow):
     """Ask the user to verify Solar config after amps fallback to default."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        return await self.async_step_confirm(user_input)
+    ) -> RepairsFlowResult:
+        # Core passes the issue id as user_input here; it is not a confirmation.
+        _ = user_input
+        return await self.async_step_confirm()
 
     async def async_step_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> RepairsFlowResult:
         if user_input is not None:
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
@@ -136,16 +155,22 @@ class FailsafeAmpsFallbackRepairFlow(RepairsFlow):
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
+    data: dict[str, str | int | float | None] | None = None,
 ) -> RepairsFlow:
     """Create a repair flow for the given issue id."""
     _ = hass
+    flow: _SolarRepairsFlow
     if issue_id.startswith(ISSUE_FAILSAFE_INCOMPLETE):
-        return FailsafeIncompleteRepairFlow()
-    if issue_id.startswith(ISSUE_FAILSAFE_CLEARED_VERIFY):
-        return FailsafeClearedVerifyRepairFlow()
-    if issue_id.startswith(ISSUE_FAILSAFE_AMPS_FALLBACK):
-        return FailsafeAmpsFallbackRepairFlow()
-    return ConfirmRepairFlow()
+        flow = FailsafeIncompleteRepairFlow()
+    elif issue_id.startswith(ISSUE_FAILSAFE_CLEARED_VERIFY):
+        flow = FailsafeClearedVerifyRepairFlow()
+    elif issue_id.startswith(ISSUE_FAILSAFE_AMPS_FALLBACK):
+        flow = FailsafeAmpsFallbackRepairFlow()
+    else:
+        return ConfirmRepairFlow()
+    entry_id = (data or {}).get("entry_id")
+    flow.entry_id = str(entry_id) if entry_id else None
+    return flow
 
 
 def failsafe_entity_ids(

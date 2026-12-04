@@ -6,7 +6,7 @@ import os
 from collections.abc import Mapping
 from typing import Any, cast
 
-from aiohttp import ClientError, ClientResponseError, ClientSession, ClientTimeout
+from aiohttp import ClientSession, ClientTimeout
 
 _REQUEST_TIMEOUT = ClientTimeout(total=30)
 
@@ -77,27 +77,22 @@ class SolarAiClient:
     ) -> dict[str, Any] | None:
         url = f"{self._host}{path}"
         headers = self._headers() if auth else {"Accept": "application/json"}
-        try:
-            async with self._session.request(
-                method,
-                url,
-                headers=headers,
-                json=json,
-                params=params,
-                ssl=self._verify_ssl,
-                timeout=_REQUEST_TIMEOUT,
-            ) as response:
-                response.raise_for_status()
-                if response.status == 204:
-                    return None
-                payload = await response.json(content_type=None)
-                if isinstance(payload, dict):
-                    return cast(dict[str, Any], payload)
-                return {}
-        except ClientResponseError:
-            raise
-        except ClientError:
-            raise
+        async with self._session.request(
+            method,
+            url,
+            headers=headers,
+            json=json,
+            params=params,
+            ssl=self._verify_ssl,
+            timeout=_REQUEST_TIMEOUT,
+        ) as response:
+            response.raise_for_status()
+            if response.status == 204:
+                return None
+            payload = await response.json(content_type=None)
+            if isinstance(payload, dict):
+                return cast(dict[str, Any], payload)
+            return {}
 
     async def get_health(self) -> HealthData:
         """GET /api/health (no auth required on the Solar side)."""

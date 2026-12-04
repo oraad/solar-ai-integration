@@ -102,6 +102,29 @@ async def test_coordinator_update_failed(
         await coordinator._async_update_data()
 
 
+async def test_coordinator_unreachable_vs_http_error(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Connection-level errors are 'unreachable'; HTTP 5xx stays plain UpdateFailed."""
+    from custom_components.solar_ai_optimizer.coordinator import (
+        UpdateFailedUnreachable,
+    )
+
+    mock_config_entry.add_to_hass(hass)
+    coordinator = SolarAiCoordinator(
+        hass, config_entry=mock_config_entry, client=mock_client
+    )
+    for err in (ClientError("boom"), TimeoutError()):
+        mock_client.get_health = AsyncMock(side_effect=err)
+        with pytest.raises(UpdateFailedUnreachable):
+            await coordinator._async_update_data()
+
+    mock_client.get_health = AsyncMock(side_effect=_http_error(500))
+    with pytest.raises(UpdateFailed) as exc_info:
+        await coordinator._async_update_data()
+    assert type(exc_info.value) is UpdateFailed
+
+
 async def test_coordinator_update_401_returns_partial_data(
     hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
 ) -> None:
@@ -185,3 +208,34 @@ async def test_coordinator_faster_poll_during_update(
     assert data["pull_percent"] == 55
     assert coordinator.update_interval == UPDATE_POLL_INTERVAL
     assert isinstance(coordinator.update_interval, timedelta)
+
+
+async def test_coordinator_config_failure_warns_once(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Config fetch failure logs a warning once per outage, then recovers."""
+    mock_config_entry.add_to_hass(hass)
+    coordinator = SolarAiCoordinator(
+        hass, config_entry=mock_config_entry, client=mock_client
+    )
+    mock_client.get_config = AsyncMock(side_effect=ClientError("x"))
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    warnings = [
+        r for r in caplog.records if "config fetch failed" in r.getMessage()
+        and r.levelname == "WARNING"
+    ]
+    assert len(warnings) == 1
+
+    mock_client.get_config = AsyncMock(return_value={})
+    await coordinator._async_update_data()
+    mock_client.get_config = AsyncMock(side_effect=ClientError("x"))
+    await coordinator._async_update_data()
+    warnings = [
+        r for r in caplog.records if "config fetch failed" in r.getMessage()
+        and r.levelname == "WARNING"
+    ]
+    assert len(warnings) == 2

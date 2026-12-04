@@ -10,6 +10,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable  # type: ignore[attr-defined, unused-ignore]
+except ImportError:  # HA releases before 2026.12
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc, assignment, unused-ignore]
+
 from .api import SolarAiClient
 from .const import (
     AUTH_MODE_SUPERVISOR,
@@ -44,6 +49,18 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         self.client = client
         self._update_in_progress = False
+        self._config_fetch_warned = False
+
+    def _log_config_failure(self, reason: str) -> None:
+        """Warn once per outage; the fail-safe falls back to a default current."""
+        level = logging.DEBUG if self._config_fetch_warned else logging.WARNING
+        self._config_fetch_warned = True
+        _LOGGER.log(
+            level,
+            "Solar config fetch failed (%s); fail-safe will use the default "
+            "max grid-charge current if Solar config stays unavailable",
+            reason,
+        )
 
     @staticmethod
     def _format_error(err: BaseException) -> str:
@@ -63,15 +80,24 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     # it isn't ready yet (e.g. add-on still starting), not a stale
                     # pairing — retry instead of forcing reauth.
                     raise ConfigEntryNotReady(
-                        "Supervisor token not yet accepted by Solar"
+                        translation_domain=DOMAIN,
+                        translation_key="supervisor_token_not_ready",
                     ) from err
-                raise ConfigEntryAuthFailed("Authentication failed") from err
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN,
+                    translation_key="authentication_failed",
+                ) from err
             raise UpdateFailed(
-                f"Error communicating with Solar API: {self._format_error(err)}"
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={"error": self._format_error(err)},
             ) from err
-        except ClientError as err:
-            raise UpdateFailed(
-                f"Error communicating with Solar API: {self._format_error(err)}"
+        except (ClientError, TimeoutError) as err:
+            # Connection-level failure: Solar is unreachable (logged at info).
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="communication_error",
+                translation_placeholders={"error": self._format_error(err)},
             ) from err
 
         update: UpdateData | None = None
@@ -90,20 +116,18 @@ class SolarAiCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     err.status,
                     self._format_error(err),
                 )
-        except ClientError as err:
+        except (ClientError, TimeoutError) as err:
             _LOGGER.warning("Update info fetch failed: %s", self._format_error(err))
 
         try:
             config = await self.client.get_config()
         except ClientResponseError as err:
             # Config is best-effort for fail-safe amp defaults; update auth is authoritative.
-            _LOGGER.debug(
-                "Config fetch failed (status %s): %s",
-                err.status,
-                self._format_error(err),
-            )
-        except ClientError as err:
-            _LOGGER.debug("Config fetch failed: %s", self._format_error(err))
+            self._log_config_failure(self._format_error(err))
+        except (ClientError, TimeoutError) as err:
+            self._log_config_failure(self._format_error(err))
+        else:
+            self._config_fetch_warned = False
 
         update = update or UpdateData()
         update_in_progress = bool(update.get("update_in_progress"))

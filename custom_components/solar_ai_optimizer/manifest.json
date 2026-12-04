@@ -5,6 +5,9 @@
     "hassio",
     "logbook"
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@oraad"
   ],

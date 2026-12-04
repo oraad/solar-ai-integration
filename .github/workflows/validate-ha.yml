@@ -12,15 +12,19 @@ concurrency:
   group: validate-ha-${{ github.ref }}
   cancel-in-progress: true
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   hassfest:
     name: Hassfest validation
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Run hassfest validation
         uses: home-assistant/actions/hassfest@master
@@ -28,9 +32,12 @@ jobs:
   hacs:
     name: HACS validation
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Run HACS validation
         uses: hacs/action@22.5.0
@@ -42,10 +49,13 @@ jobs:
     name: Integration tests
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
@@ -65,8 +75,7 @@ jobs:
         run: |
           python -m venv .venv-ha
           .venv-ha/bin/pip install --upgrade pip
-          .venv-ha/bin/pip install pytest pytest-asyncio pytest-cov mypy \
-            "pytest-homeassistant-custom-component==0.13.345"
+          .venv-ha/bin/pip install -r requirements-dev.txt
           PYTHONPATH=. .venv-ha/bin/pytest custom_components/solar_ai_optimizer/tests -q \
             -c custom_components/solar_ai_optimizer/tests/pytest.ini \
             --cov=custom_components/solar_ai_optimizer \
@@ -84,10 +93,13 @@ jobs:
     name: Package integration zip (dry-run)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 

@@ -6,9 +6,8 @@ import logging
 import os
 from typing import Any
 
-from aiohttp import ClientError, ClientResponseError
 import voluptuous as vol
-
+from aiohttp import ClientError, ClientResponseError
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -104,7 +103,6 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
-        self._reauth_entry: ConfigEntry | None = None
         self._hassio_discovery: HassioServiceInfo | None = None
         self._discovered_host: str | None = None
 
@@ -138,7 +136,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
 
                 try:
                     health = await client.get_health()
-                except ClientError:
+                except (ClientError, TimeoutError):
                     errors["base"] = "cannot_connect"
                 except Exception:  # noqa: BLE001
                     _LOGGER.exception("Unexpected error probing Solar health")
@@ -160,7 +158,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                             errors["base"] = "invalid_auth"
                         else:
                             errors["base"] = "cannot_connect"
-                    except ClientError:
+                    except (ClientError, TimeoutError):
                         errors["base"] = "cannot_connect"
 
                     if not errors and token:
@@ -177,7 +175,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                                 errors["base"] = "invalid_auth"
                             else:
                                 errors["base"] = "cannot_connect"
-                        except ClientError:
+                        except (ClientError, TimeoutError):
                             errors["base"] = "cannot_connect"
                         except Exception:  # noqa: BLE001
                             _LOGGER.exception("Unexpected error validating pair token")
@@ -222,7 +220,10 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
         config = discovery_info.config or {}
         install_id = config.get("install_id") or discovery_info.uuid
         await self.async_set_unique_id(str(install_id))
-        self._abort_if_unique_id_configured()
+        discovered_host = str(config.get("uri") or "").strip().rstrip("/")
+        self._abort_if_unique_id_configured(
+            updates={CONF_HOST: discovered_host} if discovered_host else None
+        )
 
         self._hassio_discovery = discovery_info
         self.context.update(
@@ -267,7 +268,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                         errors["base"] = "invalid_auth"
                     else:
                         errors["base"] = "cannot_connect"
-                except ClientError:
+                except (ClientError, TimeoutError):
                     errors["base"] = "cannot_connect"
                 except Exception:  # noqa: BLE001
                     _LOGGER.exception("Unexpected error during hassio confirm")
@@ -344,7 +345,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             try:
                 health = await client.get_health()
-            except ClientError:
+            except (ClientError, TimeoutError):
                 errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Unexpected error during reconfigure")
@@ -385,9 +386,6 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
             # Supervisor token is injected by HA at runtime — pairing is not applicable.
             # Abort immediately; the user should verify the add-on is running and reload.
             return self.async_abort(reason="supervisor_managed")
-        self._reauth_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -395,9 +393,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Re-pair with a new pairing code."""
         errors: dict[str, str] = {}
-        entry = self._reauth_entry
-        if entry is None:
-            return self.async_abort(reason="reauth_successful")
+        entry = self._get_reauth_entry()
 
         if user_input is not None:
             pair_code = (user_input.get(CONF_PAIR_CODE) or "").strip()
@@ -427,7 +423,7 @@ class SolarAiConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "invalid_auth"
                 else:
                     errors["base"] = "cannot_connect"
-            except ClientError:
+            except (ClientError, TimeoutError):
                 errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 _LOGGER.exception("Unexpected reauth error")

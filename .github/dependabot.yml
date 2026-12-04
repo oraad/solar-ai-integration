@@ -1,0 +1,34 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
+  # requirements-dev.txt (dev tooling) and requirements-docs.txt (docs).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tooling:
+        patterns: ["mypy", "ruff"]
+      docs:
+        patterns: ["mkdocs*", "pyyaml"]
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # homeassistant and pytest-homeassistant-custom-component must match the
+      # floor in hacs.json; CI asserts it. pytest, pytest-asyncio and pytest-cov
+      # are pinned by PHCC itself. Bump these together, manually.
+      - dependency-name: "homeassistant"
+      - dependency-name: "pytest-homeassistant-custom-component"
+      - dependency-name: "pytest"
+      - dependency-name: "pytest-asyncio"
+      - dependency-name: "pytest-cov"

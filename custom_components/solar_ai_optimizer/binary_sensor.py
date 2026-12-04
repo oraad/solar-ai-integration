@@ -31,7 +31,6 @@ FAILSAFE_ACTIVE_SENSOR = BinarySensorEntityDescription(
     key="failsafe_active",
     translation_key="failsafe_active",
     entity_category=EntityCategory.DIAGNOSTIC,
-    icon="mdi:shield-alert",
 )
 
 
@@ -111,6 +110,10 @@ class SolarAiFailsafeBinarySensor(SolarAiEntity, BinarySensorEntity, RestoreEnti
         if last_state is not None and last_state.state == STATE_ON:
             self._latched = True
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Nothing depends on the entity_id; avoid a remove/re-add on rename."""
+
     @property
     def available(self) -> bool:
         """Always available — the latch is local HA state, not Solar-derived."""
@@ -127,4 +130,6 @@ class SolarAiFailsafeBinarySensor(SolarAiEntity, BinarySensorEntity, RestoreEnti
         if self._latched == latched:
             return
         self._latched = latched
-        self.async_write_ha_state()
+        # A disabled entity is never added, so it has no hass to write state to.
+        if self.hass is not None:
+            self.async_write_ha_state()

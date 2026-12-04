@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -100,7 +100,7 @@ async def test_healthy_stale_and_bad_options(
     coordinator.data = {
         **(coordinator.data or {}),
         "heartbeat_last_pulse": (
-            datetime.now(timezone.utc) - timedelta(seconds=300)
+            datetime.now(UTC) - timedelta(seconds=300)
         ).isoformat(),
     }
     assert entity.is_on is False
@@ -207,6 +207,7 @@ async def test_update_entity_addon_and_errors(
     assert entity.release_url is None
     assert entity.in_progress is None
     assert entity.update_percentage is None
+    assert entity.has_update is False
     assert await entity.async_release_notes() is None
 
     coordinator.data = {
@@ -222,6 +223,7 @@ async def test_update_entity_addon_and_errors(
     }
     entity = SolarAiUpdateEntity(coordinator)
     entity.hass = hass
+    assert entity.has_update is True
     mock_client.apply_update = AsyncMock(
         side_effect=ClientResponseError(
             request_info=None,  # type: ignore[arg-type]
