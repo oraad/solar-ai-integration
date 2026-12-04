@@ -11,9 +11,9 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 try:
-    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable  # type: ignore[attr-defined, unused-ignore]
 except ImportError:  # HA releases before 2026.12
-    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc, assignment, unused-ignore]
 
 from .api import SolarAiClient
 from .const import (
