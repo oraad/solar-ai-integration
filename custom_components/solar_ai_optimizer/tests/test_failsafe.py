@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import AsyncMock
 
 from homeassistant.const import STATE_OFF, STATE_ON
@@ -97,18 +98,23 @@ async def test_failsafe_incomplete_repair(
 
 
 async def test_repair_flows_via_real_flow_manager(
-    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+    hass: HomeAssistant,
+    hass_client: Any,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
 ) -> None:
-    """Core's repairs flow manager creates, runs and finishes our flows."""
-    from homeassistant.components.repairs.const import DATA_REPAIRS
-    from homeassistant.data_entry_flow import FlowResultType
+    """Core's repairs flow manager creates, runs and finishes our flows.
+
+    Drives the public repairs HTTP API, which behaves the same on every
+    supported Home Assistant version (the internal flow manager does not).
+    """
     from homeassistant.setup import async_setup_component
 
     mock_config_entry.add_to_hass(hass)
     assert await async_setup_component(hass, "repairs", {})
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
-    flow_mgr = hass.data[DATA_REPAIRS].flow_manager
+    client = await hass_client()
     entry_id = mock_config_entry.entry_id
     issues = ir.async_get(hass)
 
@@ -116,23 +122,27 @@ async def test_repair_flows_via_real_flow_manager(
     async_create_failsafe_cleared_issue(hass, entry_id)
     async_create_amps_fallback_issue(hass, entry_id)
 
-    for prefix, flow_class in (
-        (ISSUE_FAILSAFE_INCOMPLETE, FailsafeIncompleteRepairFlow),
-        (ISSUE_FAILSAFE_CLEARED_VERIFY, FailsafeClearedVerifyRepairFlow),
-        (ISSUE_FAILSAFE_AMPS_FALLBACK, FailsafeAmpsFallbackRepairFlow),
+    for prefix in (
+        ISSUE_FAILSAFE_INCOMPLETE,
+        ISSUE_FAILSAFE_CLEARED_VERIFY,
+        ISSUE_FAILSAFE_AMPS_FALLBACK,
     ):
         issue_id = f"{prefix}_{entry_id}"
         issue = issues.async_get_issue(DOMAIN, issue_id)
         assert issue is not None
         assert issue.data == {"entry_id": entry_id}
-        result = await flow_mgr.async_init(DOMAIN, context={"issue_id": issue_id})
-        assert result["type"] == FlowResultType.FORM
-        assert result["step_id"] == "confirm"
-        flow = flow_mgr._progress[result["flow_id"]]
-        assert isinstance(flow, flow_class)
-        assert flow.entry_id == entry_id
-        result = await flow_mgr.async_configure(result["flow_id"], {})
-        assert result["type"] == FlowResultType.CREATE_ENTRY
+
+        resp = await client.post(
+            "/api/repairs/issues/fix", json={"handler": DOMAIN, "issue_id": issue_id}
+        )
+        assert resp.status == 200
+        data = await resp.json()
+        assert data["type"] == "form"
+        assert data["step_id"] == "confirm"
+
+        resp = await client.post(f"/api/repairs/issues/fix/{data['flow_id']}", json={})
+        assert resp.status == 200
+        assert (await resp.json())["type"] == "create_entry"
         assert issues.async_get_issue(DOMAIN, issue_id) is None
 
 
@@ -221,7 +231,7 @@ async def test_failsafe_applies_services(
         calls.append(call)
 
     # Use getattr so hassfest does not treat this file as registering domain services.
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register(
         "switch",
         "turn_on",
@@ -313,7 +323,7 @@ async def test_failsafe_applies_when_activity_entities_disabled(
     async def _capture(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _capture, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _capture, supports_response=SupportsResponse.NONE)
 
@@ -378,7 +388,7 @@ async def test_failsafe_debounce_and_defaults(
     async def _boom(_call: ServiceCall) -> None:
         raise RuntimeError("nope")
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _boom, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _boom, supports_response=SupportsResponse.NONE)
 
@@ -506,7 +516,7 @@ async def test_failsafe_cleared_creates_verify_issue(
     async def _capture(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _capture, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _capture, supports_response=SupportsResponse.NONE)
 
@@ -566,7 +576,7 @@ async def test_failsafe_clear_mid_apply_skips_activation(
     async def _set_value(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register(
         "number", "set_value", _set_value, supports_response=SupportsResponse.NONE
@@ -636,7 +646,7 @@ async def test_failsafe_evaluate_cancels_running_apply_task(
     async def _set_value(call: ServiceCall) -> None:
         calls.append(call)
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register(
         "switch",
         "turn_on",
@@ -717,7 +727,7 @@ async def test_failsafe_number_call_failure_skips_activation(
     async def _boom(_call: ServiceCall) -> None:
         raise RuntimeError("nope")
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register("number", "set_value", _boom, supports_response=SupportsResponse.NONE)
 
@@ -777,7 +787,7 @@ async def test_failsafe_clear_after_number_call_skips_activation(
         # but before the apply coroutine checks the latch again.
         watchdog._latched = False
 
-    _register = hass.services.async_register
+    _register = getattr(hass.services, "async_register")  # noqa: B009
     _register("switch", "turn_on", _turn_on, supports_response=SupportsResponse.NONE)
     _register(
         "number", "set_value", _set_value, supports_response=SupportsResponse.NONE
